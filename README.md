@@ -1,3 +1,4 @@
+<!-- 官网维护说明：双平台入口由独立苹果发布配置控制，公开内测前保持筹备状态。 -->
 # 暨存 · 产品页（JICUN Landing）
 
 > 暨存 App 的产品介绍页：讲清它解决什么问题，并把下载入口放在最显眼的位置。
@@ -11,6 +12,18 @@
 - **安装包会自动更新**：App 发版时会直接推到本仓库（主路径，见 zongce 仓库的 `LANDING_TOKEN`）；另有 `.github/workflows/sync-apk.yml` 每天兜底拉一次最新包
 
 > **独立项目声明**：暨存是个人独立项目，与任何学校或教育机构均无隶属关系。
+
+## 苹果端入口
+
+官网现在分别展示 Android 下载与 iPhone 内测入口。苹果发布状态来自 `public/downloads/ios.json`，当前为 `preparing`，对应“内测准备中”；此时不提供 IPA 下载或伪造的邀请链接。
+
+真实 TestFlight 构建通过相应审核、公开邀请可安装后，填写 `status: "testflight"`、真实 `testFlightUrl`、`version`、`build` 和构建实际 `expiresAt`（UTC ISO 时间，例如 `YYYY-MM-DDTHH:mm:ssZ`）。只接受官方 `https://testflight.apple.com/join/…` 链接，过期后自动隐藏安装跳转；`paused` 可暂停入口。
+
+`src/ios-release.mjs` 是网页和部署脚本共用的解析器，`src/ios-release.d.mts` 提供类型。运行 `node scripts/validate-ios-config.mjs` 只校验配置，不编译网站。Pages 部署后还会精确比对线上苹果 JSON 与隐私页的 SHA-256。
+
+公开苹果隐私页是 `public/ios-privacy.html`，部署地址为 `https://l0x0hhh.github.io/JICUN/ios-privacy.html`。它可以在正式上线前核对后填写到 App Store Connect。
+
+完整 Windows 云端签名与账号准备说明位于 App 仓库的 `ios/WINDOWS_RELEASE.md`。当前开发者尚未开通 Apple Developer Program，官网筹备状态不代表已产生可安装的苹果版本。
 
 ## 本地开发
 
@@ -64,6 +77,7 @@ vite.config.ts
 npm run dev                                  # 脚本从渲染后的 DOM 里取可见字符，需要先起服务
 python scripts/subset-fonts.py               # 默认连 http://127.0.0.1:5173
 python scripts/subset-fonts.py 5174          # 也可以指定端口
+python scripts/subset-fonts.py --source      # 从中英源码取字，不启动 dev server 或浏览器
 ```
 
 脚本会向 Google Fonts 申请子集并覆盖 `public/fonts/`，跑完重新构建即可。它会顺带打印取到的唯一字符数，方便核对。

@@ -1,19 +1,32 @@
-// 暨存产品页：沿用参考页的产品展示节奏，突出真实使用场景与下载入口。
+// 暨存产品页：安卓直接下载，苹果入口读取独立发布配置，未开放时显示筹备状态。
 // 视差滚动统一交给 motion 动效库（useScroll + useTransform + useSpring），背景与内容分层位移。
 // 文案全部来自 src/i18n.ts 的中英字典，头部「中 / EN」切换语言，选择记忆在 localStorage。
-import { Archive, ArrowRight, Check, Download, Image, LockKeyhole, Menu, ShieldCheck, X } from 'lucide-react'
+import { Archive, ArrowRight, Check, Download, Image, LockKeyhole, Menu, ShieldCheck, Smartphone, X } from 'lucide-react'
 import { motion, useReducedMotion, useScroll, useSpring, useTransform, type MotionValue } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { dict, type Copy, type Lang } from './i18n'
+import { initialIOSRelease, parseIOSRelease, type IOSRelease } from './ios-release.mjs'
 
 // 跟随构建基路径：兼容 Pages 的 /JICUN/ 和 Netlify 的根目录，同源下载保留 APK 文件名。
 const DOWNLOAD_URL = `${import.meta.env.BASE_URL}downloads/jicun.apk`
 const LOGO_URL = `${import.meta.env.BASE_URL}logo.png`
+const IOS_RELEASE_URL = `${import.meta.env.BASE_URL}downloads/ios.json`
+const IOS_PRIVACY_URL = `${import.meta.env.BASE_URL}ios-privacy.html`
 const REPO_URL = 'https://github.com/l0x0hhh/zongce'
 const README_URL = 'https://github.com/l0x0hhh/zongce/blob/main/README.md'
 const LICENSE_URL = 'https://github.com/l0x0hhh/zongce/blob/main/LICENSE'
 
 const LANG_KEY = 'jicun-lang'
+
+function IOSAction({ release, copy, className, detail = false }: {
+  release: IOSRelease; copy: Copy['ios']; className: string; detail?: boolean
+}) {
+  if (release.state === 'available' && release.url) {
+    return <a className={className} href={release.url} target="_blank" rel="noopener noreferrer"><Smartphone size={16} /> {copy.action}</a>
+  }
+  if (detail) return <span className={`${className} button-unavailable`} aria-disabled="true"><Smartphone size={16} /> {copy.waiting}</span>
+  return <a className={className} href="#ios-download"><Smartphone size={16} /> {copy.pendingAction}</a>
+}
 
 type PhoneVariant = 'home' | 'entry' | 'export'
 
@@ -91,6 +104,28 @@ function PhoneMockup({ variant, parallaxY, rotate = 0, t }: { variant: PhoneVari
 }
 
 function App() {
+  const [iosRelease, setIOSRelease] = useState<IOSRelease>(initialIOSRelease)
+  useEffect(() => {
+    const controller = new AbortController()
+    fetch(IOS_RELEASE_URL, { signal: controller.signal, cache: 'no-cache' })
+      .then(response => {
+        if (!response.ok) throw new Error('iOS release metadata is unavailable')
+        return response.json()
+      })
+      .then(value => setIOSRelease(parseIOSRelease(value)))
+      .catch(() => {
+        if (!controller.signal.aborted) setIOSRelease({ ...initialIOSRelease, state: 'unavailable' })
+      })
+    return () => controller.abort()
+  }, [])
+  useEffect(() => {
+    if (iosRelease.state !== 'available' || !iosRelease.expiresAt) return
+    const expires = Date.parse(iosRelease.expiresAt)
+    const timer = window.setInterval(() => {
+      if (expires <= Date.now()) setIOSRelease(current => ({ ...current, state: 'expired', url: null }))
+    }, 60_000)
+    return () => window.clearInterval(timer)
+  }, [iosRelease.state, iosRelease.expiresAt])
   const [menuOpen, setMenuOpen] = useState(false)
   const [lang, setLang] = useState<Lang>(initialLang)
   const t = dict[lang]
@@ -171,7 +206,7 @@ function App() {
       </nav>
       <div className="header-actions">
         <LangToggle lang={lang} onChange={switchLang} label={t.a11y.langToggle} />
-        <a className="header-download" href={DOWNLOAD_URL} download="jicun.apk" target="_blank" rel="noreferrer"><Download size={15} /> {t.headerCta}</a>
+        <a className="header-download" href="#download"><Download size={15} /> {t.headerCta}</a>
       </div>
       <button className="menu-toggle" onClick={() => setMenuOpen(!menuOpen)} aria-label={menuOpen ? t.a11y.menuClose : t.a11y.menuOpen}>{menuOpen ? <X size={20} /> : <Menu size={20} />}</button>
     </header>
@@ -184,7 +219,11 @@ function App() {
         <motion.div className="hero-copy" initial={{ opacity: 0, x: -28 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.8, ease: EASE }}>
           <h1>{t.hero.h1a}<br /><span>{t.hero.h1b}</span></h1>
           <p>{t.hero.p1}<br />{t.hero.p2}</p>
-          <div className="hero-actions"><a className="button button-primary" href={DOWNLOAD_URL} download="jicun.apk" target="_blank" rel="noreferrer"><Download size={16} /> {t.hero.cta}</a><a className="text-link" href="#features">{t.hero.more} <ArrowRight size={15} /></a></div>
+          <div className="hero-actions">
+            <a className="button button-primary" href={DOWNLOAD_URL} download="jicun.apk" target="_blank" rel="noreferrer"><Download size={16} /> {t.hero.cta}</a>
+            <IOSAction release={iosRelease} copy={t.ios} className="button button-secondary" />
+            <a className="text-link" href="#features">{t.hero.more} <ArrowRight size={15} /></a>
+          </div>
           <small className="platform-note">{t.hero.note}</small>
         </motion.div>
         <motion.div className="hero-visual" initial={{ opacity: 0, y: 32 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.16, duration: 1, ease: EASE }}>
@@ -254,8 +293,25 @@ function App() {
         <motion.div className="shell download-inner" {...reveal()}>
           <h2>{t.download.h2a}<br /><em>{t.download.h2b}</em></h2>
           <p>{t.download.p}</p>
-          <a className="button button-dark" href={DOWNLOAD_URL} download="jicun.apk" target="_blank" rel="noreferrer"><Download size={16} /> {t.download.cta}</a>
-          <small>{t.download.note}</small>
+          <div className="platform-downloads">
+            <article className="platform-card">
+              <Download size={26} aria-hidden="true" />
+              <h3>Android</h3>
+              <p>{t.download.androidDescription}</p>
+              <a className="button button-dark" href={DOWNLOAD_URL} download="jicun.apk" target="_blank" rel="noreferrer"><Download size={16} /> {t.download.cta}</a>
+              <small>{t.download.note}</small>
+              <a className="platform-privacy" href="#privacy">{t.footer.privacy}</a>
+            </article>
+            <article className="platform-card" id="ios-download">
+              <Smartphone size={26} aria-hidden="true" />
+              <h3>iPhone</h3>
+              <span className="platform-status">{t.ios.status[iosRelease.state]}</span>
+              <p>{t.ios.description[iosRelease.state]}</p>
+              <IOSAction release={iosRelease} copy={t.ios} className="button button-dark" detail />
+              <small>iOS {iosRelease.minimumIOS}+ · {t.ios.testFlightNote}</small>
+              <a className="platform-privacy" href={IOS_PRIVACY_URL} target="_blank" rel="noopener noreferrer">{t.ios.privacy}</a>
+            </article>
+          </div>
         </motion.div>
       </section>
     </div>
@@ -272,7 +328,7 @@ function App() {
             <a href={README_URL} target="_blank" rel="noreferrer">{t.footer.readme}</a>
             <a href="#privacy">{t.footer.privacy}</a>
             <a href={LICENSE_URL} target="_blank" rel="noreferrer">{t.footer.license}</a>
-            <a href={DOWNLOAD_URL} download="jicun.apk" target="_blank" rel="noreferrer">{t.footer.download}</a>
+            <a href="#download">{t.footer.download}</a>
           </nav>
         </div>
         <p className="footer-note">{t.footer.note}</p>

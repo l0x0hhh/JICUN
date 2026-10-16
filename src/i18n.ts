@@ -1,4 +1,4 @@
-// 文案字典：页面所有可见文字（含手机演示图）中英各一份，集中在这一处。
+// 中英文产品文案：双平台入口与苹果内测的筹备、可用、到期状态同步维护。
 // 新增文案时 zh / en 两份必须同步补齐——类型系统会强制 en 与 zh 结构完全一致。
 // 切换状态存 localStorage('jicun-lang')，首次访问跟随浏览器语言。
 
@@ -21,7 +21,7 @@ const zh = {
     railDownload: '下载',
   },
   nav: { screens: '界面', features: '功能', privacy: '隐私', download: '下载' },
-  headerCta: '下载 Android 版',
+  headerCta: '选择版本',
   hero: {
     h1a: '把每一份',
     h1b: '努力存下来。',
@@ -29,7 +29,7 @@ const zh = {
     p2: '暨存，让每一次认真都有迹可循。',
     cta: '下载 Android 版',
     more: '了解暨存',
-    note: 'Android 8.0+ · 本地存储 · 独立项目',
+    note: '本地存储 · 无需账号 · 选择适合你的版本',
     labelTop: '你的成果档案',
     labelSub: 'EVERY EFFORT COUNTS',
   },
@@ -73,7 +73,8 @@ const zh = {
   download: {
     h2a: '把你的第一份努力，',
     h2b: '存下来。',
-    p: '下载暨存 Android 版，给每一份认真留一个位置。',
+    p: '选择适合你的版本，给每一份认真留一个位置。',
+    androidDescription: '下载安装包，在安卓手机上保存与整理你的证明材料。',
     cta: '下载 Android 版',
     note: 'Android 8.0+ · 免费使用',
   },
@@ -84,6 +85,23 @@ const zh = {
     license: '许可证',
     download: '下载',
     note: '独立项目，与任何学校均无隶属关系。',
+  },
+  ios: {
+    action: '加入 iPhone 内测',
+    pendingAction: '查看 iPhone 版',
+    waiting: '等待内测开放',
+    testFlightNote: '通过 TestFlight 安装',
+    privacy: 'iPhone 版隐私说明',
+    status: {
+      preparing: '内测准备中', available: 'TestFlight 内测已开放',
+      expired: '本轮内测已结束', unavailable: '内测暂未开放',
+    },
+    description: {
+      preparing: 'iPhone 版正在准备中。开放后，你可以通过 TestFlight 安装测试版。',
+      available: '先在 iPhone 上安装 TestFlight，再通过下方邀请加入暨存内测。',
+      expired: '等待新版开放后，这里会恢复内测入口。已保存在设备上的材料请妥善保留。',
+      unavailable: '当前暂无可用的公开邀请，请稍后回来查看。',
+    },
   },
   rail: '暨存 · Every Effort Counts',
   phone: {
@@ -146,7 +164,7 @@ const en: typeof zh = {
     railDownload: 'Download',
   },
   nav: { screens: 'Screens', features: 'Features', privacy: 'Privacy', download: 'Download' },
-  headerCta: 'Download for Android',
+  headerCta: 'Choose a version',
   hero: {
     h1a: 'Every effort,',
     h1b: 'saved for good.',
@@ -154,7 +172,7 @@ const en: typeof zh = {
     p2: 'JICUN keeps a trace of every earnest moment.',
     cta: 'Download for Android',
     more: 'Discover JICUN',
-    note: 'Android 8.0+ · Local storage · Independent project',
+    note: 'Local storage · No account required · Choose your version',
     labelTop: 'ACHIEVEMENT ARCHIVE',
     labelSub: 'EVERY EFFORT COUNTS',
   },
@@ -198,7 +216,8 @@ const en: typeof zh = {
   download: {
     h2a: 'Save your first',
     h2b: 'bit of effort.',
-    p: 'Download JICUN for Android and give every earnest effort its place.',
+    p: 'Choose your version and give every earnest effort its place.',
+    androidDescription: 'Download the installer to save and organise your supporting materials on Android.',
     cta: 'Download for Android',
     note: 'Android 8.0+ · Free to use',
   },
@@ -209,6 +228,23 @@ const en: typeof zh = {
     license: 'License',
     download: 'Download',
     note: 'An independent project, not affiliated with any school.',
+  },
+  ios: {
+    action: 'Join the iPhone beta',
+    pendingAction: 'Explore the iPhone version',
+    waiting: 'Beta coming soon',
+    testFlightNote: 'Install with TestFlight',
+    privacy: 'iPhone privacy policy',
+    status: {
+      preparing: 'Beta in preparation', available: 'TestFlight beta available',
+      expired: 'This beta has ended', unavailable: 'Beta not currently available',
+    },
+    description: {
+      preparing: 'The iPhone version is in preparation. Once available, you can install the beta with TestFlight.',
+      available: 'Install TestFlight on your iPhone, then use the invitation below to join the JICUN beta.',
+      expired: 'The invitation will return when a new build is available. Keep your saved materials safe on your device.',
+      unavailable: 'There is no public invitation available right now. Please check back later.',
+    },
   },
   rail: 'JICUN · Every Effort Counts',
   phone: {

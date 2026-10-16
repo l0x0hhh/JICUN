@@ -1,4 +1,4 @@
-# 官网部署：源码推送和 APK 兜底同步都使用同一条 Pages 构建、发布及下载校验链路。
+# 官网部署：保留安卓交付校验，新增苹果发布配置和公开隐私页的部署前后检查。
 name: Deploy GitHub Pages
 
 on:
@@ -22,6 +22,8 @@ jobs:
     outputs:
       version: ${{ steps.manifest.outputs.version }}
       sha256: ${{ steps.manifest.outputs.sha256 }}
+      ios_sha256: ${{ steps.manifest.outputs.ios_sha256 }}
+      ios_privacy_sha256: ${{ steps.manifest.outputs.ios_privacy_sha256 }}
     steps:
       # 复用工作流时，APK 同步可能刚推送了新提交，需要读取 main 的最新内容。
       - uses: actions/checkout@v5
@@ -35,6 +37,8 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
+      - name: Validate the iPhone release metadata
+        run: node scripts/validate-ios-config.mjs
       - name: Build for the Pages base path
         env:
           BASE_PATH: ${{ steps.pages.outputs.base_path }}
@@ -58,6 +62,8 @@ jobs:
           VERSION=$(jq -er '.version | select(type == "string" and length > 0)' dist/downloads/latest.json)
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "sha256=$SHA" >> "$GITHUB_OUTPUT"
+          echo "ios_sha256=$(sha256sum dist/downloads/ios.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "ios_privacy_sha256=$(sha256sum dist/ios-privacy.html | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v4
         with:
           path: dist
@@ -77,9 +83,31 @@ jobs:
           PAGE_URL: ${{ steps.deployment.outputs.page_url }}
           VERSION: ${{ needs.build.outputs.version }}
           SHA256: ${{ needs.build.outputs.sha256 }}
+          IOS_SHA256: ${{ needs.build.outputs.ios_sha256 }}
+          IOS_PRIVACY_SHA256: ${{ needs.build.outputs.ios_privacy_sha256 }}
         run: |
           set -euo pipefail
           BASE="${PAGE_URL%/}/"
+          IOS_VERIFIED=false
+          for attempt in $(seq 1 6); do
+            if curl -fsSL --connect-timeout 15 --max-time 60 \
+                "${BASE}downloads/ios.json?verify=${GITHUB_RUN_ID}-${attempt}" -o "$RUNNER_TEMP/ios.json" && \
+              jq -e '.schemaVersion == 1 and (.status == "preparing" or .status == "testflight" or .status == "paused")' \
+                "$RUNNER_TEMP/ios.json" > /dev/null && \
+              echo "$IOS_SHA256  $RUNNER_TEMP/ios.json" | sha256sum -c - && \
+              curl -fsSL --connect-timeout 15 --max-time 60 \
+                "${BASE}ios-privacy.html?verify=${GITHUB_RUN_ID}-${attempt}" -o "$RUNNER_TEMP/ios-privacy.html" && \
+              grep -q 'JICUN iPhone Privacy' "$RUNNER_TEMP/ios-privacy.html" && \
+              echo "$IOS_PRIVACY_SHA256  $RUNNER_TEMP/ios-privacy.html" | sha256sum -c -; then
+              IOS_VERIFIED=true
+              break
+            fi
+            sleep 10
+          done
+          if [ "$IOS_VERIFIED" != true ]; then
+            echo '::error::官网的苹果发布配置或隐私页未正确交付。'
+            exit 1
+          fi
           for attempt in $(seq 1 6); do
             if curl -fsSL --connect-timeout 15 --max-time 60 \
                 "${BASE}downloads/latest.json?verify=${GITHUB_RUN_ID}-${attempt}" -o "$RUNNER_TEMP/latest.json" && \

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""重新生成 public/fonts/ 里的字体子集（页面文案改动后必须跑一次）。
+"""从中英文源码或页面重新生成字体子集；--source 无需启动或构建网站。
 
 原理：用无头 Chrome 抓取 dev server 渲染后的 DOM，取出页面上真实出现的字符，
 再向 Google Fonts 申请只含这些字符的 woff2 子集并落盘。这样页面上的字体
@@ -9,6 +9,7 @@
     npm run dev                       # 必须先起 dev server，脚本从渲染结果里取字
     python scripts/subset-fonts.py    # 默认连 http://127.0.0.1:5173
     python scripts/subset-fonts.py 5174
+    python scripts/subset-fonts.py --source  # 从源码收集中英文文案，不依赖浏览器 / dev server
 
 环境变量：
     FONT_SUBSET_URL   直接指定完整地址（优先于端口参数）
@@ -110,8 +111,13 @@ def grab(css: str, prefix: str, single: bool = False) -> list[str]:
 
 def main() -> None:
     FONTS.mkdir(parents=True, exist_ok=True)
-    url = page_url()
-    text = visible_text(url)
+    if "--source" in sys.argv:
+        url = "src/i18n.ts + src/App.tsx + index.html (source mode, both languages)"
+        text = "\n".join((ROOT / name).read_text(encoding="utf-8") for name in
+                         ["src/i18n.ts", "src/App.tsx", "index.html"])
+    else:
+        url = page_url()
+        text = visible_text(url)
 
     chars = {c for c in (set(text) | set(ASCII) | set(CJK_PUNCT) | set(EXTRA)) if not c.isspace()}
     ordered = "".join(sorted(chars))
