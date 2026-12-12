@@ -1,4 +1,4 @@
-<!-- 官网维护说明：双平台入口由独立苹果发布配置控制，公开内测前保持筹备状态。 -->
+<!-- 官网维护说明：校园实拍、真实界面、分层滚动及双平台发布配置。 -->
 # 暨存 · 产品页（JICUN Landing）
 
 > 暨存 App 的产品介绍页：讲清它解决什么问题，并把下载入口放在最显眼的位置。
@@ -25,6 +25,13 @@
 
 完整 Windows 云端签名与账号准备说明位于 App 仓库的 `ios/WINDOWS_RELEASE.md`。当前开发者尚未开通 Apple Developer Program，官网筹备状态不代表已产生可安装的苹果版本。
 
+## 官网影像与交互
+
+- 校门照片由项目方提供，原片为 `P1144357.JPG`，网页使用宽度分别为 1550 和 2800 像素的 WebP 副本。浏览器按显示尺寸选择一个版本，前后景共用同一张照片。更换照片时需同步更新 `.foreground` 的拱顶轮廓、天空颜色与小屏取景
+- 霍英东体育馆照片由项目方提供，原片为 `霍英东.png`。网页副本保留原始 1146 × 735 像素和宽高比。摄影原件及拍摄元数据不放入网站
+- `screen-*.png` 来自暨存 Android 版在 Android 14 模拟器上的运行截图，示例证书和记录均为虚构。替换时应检查姓名、学号、通知及文件名等个人信息
+- 桌面端可滚动或点击切换拍摄、识别、归档与导出。手机、矮屏及减弱动态效果模式采用点选。按 Esc 可退出大图。建议验收时检查中英文、横竖屏、深链接和减弱动态效果
+
 ## 本地开发
 
 需要 Node.js 20 及以上（本项目在 Node 22 上开发）。
@@ -47,9 +54,12 @@ npm run dev        # http://127.0.0.1:5173
 ```
 index.html            # 入口，含 favicon / title / description
 public/
-  logo.png            # 品牌图形（页面与图标共用）
+  logo.png            # 品牌图形原稿
+  gate*.webp          # 两种分辨率的校门实拍
+  gym.webp            # 霍英东体育馆实拍
+  screen-*.png        # 六张 Android 运行截图
   favicon.ico|16|32   # 标签页图标（裁紧主体的版本）
-  apple-touch-icon.png
+  apple-touch-icon.png # 导航栏与主屏幕图标
   fonts/              # 自托管字体子集
 src/
   main.tsx            # 挂载入口
@@ -88,8 +98,8 @@ python scripts/subset-fonts.py --source      # 从中英源码取字，不启动
 
 - **标题明显重于正文**：H1 字重 `800`、`clamp()` 上限 112px；版心 1440px。
 - **不写小字标签（kicker）**：曾经加过一轮小号标签，已全部去掉，不要再加回来。
-- **滚动视差**交给 motion 的 `useScroll` / `useTransform` / `useSpring`，不手写 `requestAnimationFrame`；用户开启「减弱动态效果」时自动关闭视差。注意 **motion 的内联 `transform` 会覆盖 CSS 的 `transform`**，`rotate` 要一并交给 motion。
-- **字号下限**：页面级文字 ≥ 12.5px，手机演示图内部 ≥ 8px。
+- **滚动视差**交给 motion 的 `useScroll` / `useTransform`，不手写 `requestAnimationFrame`；用户开启「减弱动态效果」时自动关闭视差。注意 **motion 的内联 `transform` 会覆盖 CSS 的 `transform`**，`rotate` 要一并交给 motion。
+- **字号下限**：页面级文字 ≥ 12.5px，手机截图支持点击放大。
 - **框线画在容器上，不挂在会位移的卡片 `border` 上**——卡片 `hover` 会 `translateY`，边框会跟着卡片走，线就从边框里"戳"出来了。
 - **`overflow: clip` 慎用**：会裁掉探出边界的元素（`right: -Npx`、`rotate()` 的包围盒），圆角被削平成一条直线。要裁装饰元素时单独包一层容器。
 

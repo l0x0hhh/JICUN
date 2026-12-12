@@ -1,340 +1,343 @@
-// 暨存产品页：安卓直接下载，苹果入口读取独立发布配置，未开放时显示筹备状态。
-// 视差滚动统一交给 motion 动效库（useScroll + useTransform + useSpring），背景与内容分层位移。
-// 文案全部来自 src/i18n.ts 的中英字典，头部「中 / EN」切换语言，选择记忆在 localStorage。
-import { Archive, ArrowRight, Check, Download, Image, LockKeyhole, Menu, ShieldCheck, Smartphone, X } from 'lucide-react'
-import { motion, useReducedMotion, useScroll, useSpring, useTransform, type MotionValue } from 'motion/react'
+// 校园实拍与 Android 运行截图组成官网。所有站内资源都跟随 Vite 的部署基路径。
+import { ArrowDown, ArrowDownRight, ArrowUp, ArrowUpRight, Download, MapPin, Menu, Plus, X, ZoomIn } from 'lucide-react'
+import * as motion from 'motion/react-m'
+import { domMin, LazyMotion, useMotionValueEvent, useReducedMotion, useScroll, useTransform } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { dict, type Copy, type Lang } from './i18n'
 import { initialIOSRelease, parseIOSRelease, type IOSRelease } from './ios-release.mjs'
 
-// 跟随构建基路径：兼容 Pages 的 /JICUN/ 和 Netlify 的根目录，同源下载保留 APK 文件名。
-const DOWNLOAD_URL = `${import.meta.env.BASE_URL}downloads/jicun.apk`
-const LOGO_URL = `${import.meta.env.BASE_URL}logo.png`
-const IOS_RELEASE_URL = `${import.meta.env.BASE_URL}downloads/ios.json`
-const IOS_PRIVACY_URL = `${import.meta.env.BASE_URL}ios-privacy.html`
-const REPO_URL = 'https://github.com/l0x0hhh/zongce'
-const README_URL = 'https://github.com/l0x0hhh/zongce/blob/main/README.md'
-const LICENSE_URL = 'https://github.com/l0x0hhh/zongce/blob/main/LICENSE'
+const base = import.meta.env.BASE_URL
+const repo = 'https://github.com/l0x0hhh/zongce'
+const readme = repo + '/blob/main/README.md'
+const languageKey = 'jicun-lang'
+const screens = ['home', 'autofill', 'achievements', 'export']
+const screenshot = (name: string) => base + 'screen-' + name + '.png'
+type Preview = { name: string; alt: string }
+type ShowPreview = (preview: Preview) => void
 
-const LANG_KEY = 'jicun-lang'
-
-function IOSAction({ release, copy, className, detail = false }: {
-  release: IOSRelease; copy: Copy['ios']; className: string; detail?: boolean
-}) {
-  if (release.state === 'available' && release.url) {
-    return <a className={className} href={release.url} target="_blank" rel="noopener noreferrer"><Smartphone size={16} /> {copy.action}</a>
-  }
-  if (detail) return <span className={`${className} button-unavailable`} aria-disabled="true"><Smartphone size={16} /> {copy.waiting}</span>
-  return <a className={className} href="#ios-download"><Smartphone size={16} /> {copy.pendingAction}</a>
-}
-
-type PhoneVariant = 'home' | 'entry' | 'export'
-
-const EASE: [number, number, number, number] = [0.22, 1, 0.36, 1]
-const SPRING = { stiffness: 80, damping: 22, mass: 0.7 }
-
-// 通用的滚动进入动画：淡入 + 上移，只触发一次。
-const reveal = (delay = 0) => ({
-  initial: { opacity: 0, y: 36 },
-  whileInView: { opacity: 1, y: 0 },
-  viewport: { once: true, amount: 0.15 },
-  transition: { duration: 0.8, ease: EASE, delay },
-})
-
-// 初始语言：优先读上次的选择，否则跟随浏览器语言（非 zh 开头默认英文）。
 function initialLang(): Lang {
-  if (typeof window === 'undefined') return 'zh'
-  // URL 参数优先：?lang=en / ?lang=zh，便于测试和分享指定语言的链接。
-  const fromUrl = new URLSearchParams(window.location.search).get('lang')
-  if (fromUrl === 'zh' || fromUrl === 'en') return fromUrl
-  const saved = window.localStorage.getItem(LANG_KEY)
-  if (saved === 'zh' || saved === 'en') return saved
-  return (window.navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en'
+  const query = new URLSearchParams(location.search).get('lang')
+  if (query === 'zh' || query === 'en') return query
+  try {
+    const saved = localStorage.getItem(languageKey)
+    if (saved === 'zh' || saved === 'en') return saved
+  } catch { /* 隐私模式可能禁用存储，继续使用浏览器语言。 */ }
+  return navigator.language.toLowerCase().startsWith('zh') ? 'zh' : 'en'
 }
 
-function Brand({ compact = false }: { compact?: boolean }) {
-  return <a className={`brand ${compact ? 'brand-compact' : ''}`} href="#top" aria-label="暨存首页">
-    <img src={LOGO_URL} alt="" />
-    <span>暨存</span>
-  </a>
-}
-
-// 头部语言切换：与参考样式一致，「中 / EN」当前语言高亮为品牌蓝。
-function LangToggle({ lang, onChange, label }: { lang: Lang; onChange: (l: Lang) => void; label: string }) {
-  return <div className="lang-toggle" role="group" aria-label={label}>
-    <button className={lang === 'zh' ? 'is-active' : ''} onClick={() => onChange('zh')} aria-pressed={lang === 'zh'}>中</button>
-    <span className="lang-sep" aria-hidden="true">/</span>
-    <button className={lang === 'en' ? 'is-active' : ''} onClick={() => onChange('en')} aria-pressed={lang === 'en'}>EN</button>
-  </div>
-}
-
-function PhoneMockup({ variant, parallaxY, rotate = 0, t }: { variant: PhoneVariant; parallaxY?: MotionValue<number>; rotate?: number; t: Copy['phone'] }) {
-  const style = { y: parallaxY, rotate: rotate || undefined }
-
-  if (variant === 'entry') {
-    return <motion.div className="phone phone-entry" style={style} aria-label={t.entry.toolbar}>
-      <div className="phone-status"><span>9:41</span><span>▮▮▮　⌁</span></div>
-      <div className="phone-toolbar"><b>{t.entry.toolbar}</b><span>{t.entry.save}</span></div>
-      <div className="upload-card"><div className="upload-icon"><Image size={22} /></div><b>{t.entry.uploadTitle}</b><small>{t.entry.uploadHint}</small></div>
-      <div className="field-list"><div><small>{t.entry.fName}</small><b>{t.entry.fValue}</b></div><div><small>{t.entry.fDate}</small><b>{t.entry.fDateValue}</b></div><div><small>{t.entry.fCat}</small><b>{t.entry.fCatValue}</b></div></div>
-    </motion.div>
-  }
-
-  if (variant === 'export') {
-    return <motion.div className="phone phone-export" style={style} aria-label={t.export.toolbar}>
-      <div className="phone-status"><span>9:41</span><span>▮▮▮　⌁</span></div>
-      <div className="phone-toolbar"><span>‹</span><b>{t.export.toolbar}</b><span /></div>
-      <div className="export-title"><small>{t.export.yearLabel}</small><strong>{t.export.year}</strong><span>{t.export.yearSwitch}</span></div>
-      <div className="check-card"><div className="check-badge"><Check size={18} /></div><div><b>{t.export.checkTitle}</b><small>{t.export.checkMeta}</small></div></div>
-      <div className="folder-row"><Archive size={18} /><span>{t.export.folder}</span><b>ZIP</b></div>
-      <button className="mock-button">{t.export.button}</button>
-    </motion.div>
-  }
-
-  return <motion.div className="phone phone-home" style={style} aria-label={t.home.greeting}>
-    <div className="phone-status"><span>9:41</span><span>▮▮▮　⌁</span></div>
-    <div className="home-greeting"><small>{t.home.year}</small><b>{t.home.greeting}</b><span>◌</span></div>
-    <div className="home-summary"><div><strong>08</strong><small>{t.home.recorded}</small></div><div><strong>03</strong><small>{t.home.categories}</small></div></div>
-    <div className="home-heading"><b>{t.home.recent}</b><span>{t.home.viewAll}</span></div>
-    <div className="award-card"><span className="award-dot dot-blue" /><div><b>{t.home.award1}</b><small>{t.home.award1Meta}</small></div><span>›</span></div>
-    <div className="award-card"><span className="award-dot dot-yellow" /><div><b>{t.home.award2}</b><small>{t.home.award2Meta}</small></div><span>›</span></div>
-    <div className="award-card"><span className="award-dot dot-pink" /><div><b>{t.home.award3}</b><small>{t.home.award3Meta}</small></div><span>›</span></div>
-    <div className="phone-tab"><span>⌂<small>{t.home.tab1}</small></span><span>＋<small>{t.home.tab2}</small></span><span>□<small>{t.home.tab3}</small></span></div>
-  </motion.div>
-}
-
-function App() {
-  const [iosRelease, setIOSRelease] = useState<IOSRelease>(initialIOSRelease)
+// 版本号仅用于展示，下载始终使用本站 APK。邀请失效时保留说明，撤下链接。
+function useReleases() {
+  const [ios, setIOS] = useState<IOSRelease>(initialIOSRelease)
+  const [version, setVersion] = useState('')
   useEffect(() => {
     const controller = new AbortController()
-    fetch(IOS_RELEASE_URL, { signal: controller.signal, cache: 'no-cache' })
-      .then(response => {
-        if (!response.ok) throw new Error('iOS release metadata is unavailable')
-        return response.json()
+    async function load(name: string) {
+      const response = await fetch(base + 'downloads/' + name + '.json', {
+        signal: controller.signal, cache: 'no-cache',
       })
-      .then(value => setIOSRelease(parseIOSRelease(value)))
-      .catch(() => {
-        if (!controller.signal.aborted) setIOSRelease({ ...initialIOSRelease, state: 'unavailable' })
-      })
+      if (!response.ok) throw new Error('Release metadata unavailable')
+      return response.json()
+    }
+    load('ios').then(data => setIOS(parseIOSRelease(data))).catch(() => {
+      if (!controller.signal.aborted) setIOS({ ...initialIOSRelease, state: 'unavailable' })
+    })
+    load('latest').then(data => {
+      if (typeof data.version === 'string' && /^\d+\.\d+\.\d+$/.test(data.version)) setVersion(data.version)
+    }).catch(() => { /* 版本信息不可用时仍支持离线页面中的下载链接。 */ })
     return () => controller.abort()
   }, [])
   useEffect(() => {
-    if (iosRelease.state !== 'available' || !iosRelease.expiresAt) return
-    const expires = Date.parse(iosRelease.expiresAt)
-    const timer = window.setInterval(() => {
-      if (expires <= Date.now()) setIOSRelease(current => ({ ...current, state: 'expired', url: null }))
-    }, 60_000)
-    return () => window.clearInterval(timer)
-  }, [iosRelease.state, iosRelease.expiresAt])
-  const [menuOpen, setMenuOpen] = useState(false)
-  const [lang, setLang] = useState<Lang>(initialLang)
-  const t = dict[lang]
-  const reduceMotion = useReducedMotion()
+    if (ios.state !== 'available' || !ios.expiresAt) return
+    const expiry = Date.parse(ios.expiresAt)
+    const check = () => {
+      if (Date.now() >= expiry) setIOS(current => ({ ...current, state: 'expired', url: null }))
+    }
+    const timer = window.setInterval(check, 60_000)
+    document.addEventListener('visibilitychange', check)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', check)
+    }
+  }, [ios])
+  return { ios, version }
+}
 
-  // 切语言时同步 <html lang>、标签页标题，并记住选择。
+function Header({ t, lang, onLang }: { t: Copy; lang: Lang; onLang: (lang: Lang) => void }) {
+  const [open, setOpen] = useState(false)
+  const [solid, setSolid] = useState(false)
+  const menu = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const threshold = 0.64
+    const observer = new IntersectionObserver(([entry]) => setSolid(entry.intersectionRatio < threshold), { threshold })
+    observer.observe(document.getElementById('top')!)
+    return () => observer.disconnect()
+  }, [])
+  return <header className={`header${solid || open ? ' solid' : ''}`} onKeyDown={event => {
+    if (event.key === 'Escape' && open) { setOpen(false); menu.current?.focus() }
+  }} onBlur={event => {
+    if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false)
+  }}>
+    <div className="shell bar">
+      <a href="#top" className="brand" onClick={() => setOpen(false)} aria-label={t.home}>
+        <img src={base + 'apple-touch-icon.png'} width="38" height="38" alt="" />暨存
+      </a>
+      <div className="nav-tools">
+        <div className="language" role="group" aria-label={t.language}>
+          {(['zh', 'en'] as const).map(value =>
+            <button key={value} lang={value} aria-pressed={lang === value} onClick={() => {
+              onLang(value)
+              setOpen(false)
+            }}>{value === 'zh' ? '中' : 'EN'}</button>)}
+        </div>
+        <button ref={menu} className="menu" aria-controls="navigation" aria-expanded={open}
+          aria-label={open ? t.close : t.menu} onClick={() => setOpen(!open)}>{open ? <X /> : <Menu />}</button>
+      </div>
+      <nav className={open ? 'open' : ''} id="navigation" onClick={() => setOpen(false)}>
+        <a href="#screenshots">{t.preview}</a>
+        <a href="#privacy">{t.privacy}</a>
+        <a href="#download">{t.download}</a>
+        <a href={repo} target="_blank" rel="noreferrer">GitHub <ArrowUpRight size={16} /></a>
+      </nav>
+    </div>
+  </header>
+}
+
+function AndroidLink({ t }: { t: Copy }) {
+  return <a className="button" href={base + 'downloads/jicun.apk'} download="jicun.apk">
+    <Download size={19} />{t.android}
+  </a>
+}
+
+function Invitation({ t, url }: { t: Copy; url: string }) {
+  return <a className="button glass" href={url} target="_blank" rel="noopener noreferrer">
+    {t.ios.action}<ArrowUpRight size={18} />
+  </a>
+}
+
+// 校门前景沿实拍拱顶裁切，和底图使用相同位移，让标题从建筑后方掠过。
+function Hero({ t, ios, reduced }: { t: Copy; ios: IOSRelease; reduced: boolean }) {
+  const section = useRef<HTMLElement>(null)
+  const { scrollYProgress } = useScroll({ target: section, offset: ['start start', 'end start'] })
+  const archY = useTransform(scrollYProgress, [0, 0.57], ['0svh', '-23svh'])
+  const scale = useTransform(scrollYProgress, [0, 0.57], [1, 1.15])
+  const titleY = useTransform(scrollYProgress, [0.08, 0.57], ['0svh', '33svh'])
+  // 使用同一个进度值计算淡出，避免部分浏览器把透明度绑定到粘性容器的独立时间轴。
+  const titleOpacity = useTransform(() => Math.min(1, Math.max(0, (0.52 - scrollYProgress.get()) / 0.17)))
+  const bodyOpacity = useTransform(() => Math.max(0, 1 - scrollYProgress.get() / 0.105))
+  const visibility = useTransform(() => bodyOpacity.get() > 0 ? 'visible' : 'hidden')
+
+  return <section id="top" className="hero" ref={section}>
+    <div className="hero-frame">
+      {[false, true].map(front => <motion.img key={String(front)} alt={front ? '' : t.gate}
+        className={front ? 'gate foreground' : 'gate'} style={reduced ? undefined : { y: archY, scale }}
+        src={base + 'gate.webp'} srcSet={base + 'gate-small.webp 1550w, ' + base + 'gate.webp 2800w'}
+        sizes="(max-width: 740px) 122svh, max(100vw, 139svh)" fetchPriority="high" />)}
+      <div className="hero-copy">
+        <motion.h1 style={reduced ? undefined : { y: titleY, opacity: titleOpacity }}>
+          {t.title.map(line => <span key={line}>{line}</span>)}
+        </motion.h1>
+        <motion.div className="hero-actions" style={reduced ? undefined : { opacity: bodyOpacity, visibility }}>
+          <p>{t.intro}</p>
+          <div className="actions">
+            <AndroidLink t={t} />
+            {ios.url ? <Invitation t={t} url={ios.url} /> :
+              <a className="button glass" href="#ios-download">{t.ios.pendingAction}<ArrowDownRight size={18} /></a>}
+          </div>
+        </motion.div>
+      </div>
+      <a className="explore" href="#screenshots" aria-label={t.explore}>{t.explore}<span><ArrowDown size={19} /></span></a>
+    </div>
+  </section>
+}
+
+// 桌面端随原生滚动切换步骤。窄屏、矮屏和减弱动态效果模式只使用点选。
+function Walkthrough({ t, show }: { t: Copy; show: ShowPreview }) {
+  const section = useRef<HTMLElement>(null)
+  const frame = useRef<HTMLDivElement>(null)
+  const [step, setStep] = useState(0)
+  const { scrollYProgress } = useScroll({ target: section, offset: ['start start', 'end end'] })
+  const last = screens.length - 1
+  const distance = () => section.current && frame.current ? section.current.offsetHeight - frame.current.offsetHeight : 0
+  const activeStep = useTransform(scrollYProgress, value => Math.round(value * last))
+  useMotionValueEvent(activeStep, 'change', value => {
+    if (distance() > 1) setStep(value)
+  })
+  function select(index: number) {
+    const range = distance()
+    if (range > 1 && section.current) {
+      const top = window.scrollY + section.current.getBoundingClientRect().top
+      window.scrollTo({ top: top + range * index / last, behavior: 'instant' })
+    }
+    setStep(index)
+  }
+  const current = t.steps[step]
+  return <section className="walkthrough" id="screenshots" ref={section} aria-labelledby="guide">
+    <div className="walk-frame" ref={frame}>
+      <div className="content walk-grid">
+        <div className="guide">
+          <h2 id="guide">{t.guide}</h2>
+          <div className="steps">
+            {t.steps.map((item, index) =>
+              <button key={index} aria-pressed={step === index} onClick={() => select(index)} aria-controls="screen">
+                <span className="number">0{index + 1}</span>
+                <span className="step-copy">
+                  <b className="long">{item.title}</b><b className="short">{item.name}</b>
+                  <span className="explanation" aria-hidden={index !== step}><span>{item.text}</span></span>
+                </span>
+              </button>)}
+          </div>
+          <p className="mobile-description" aria-live="polite">{current.text}</p>
+        </div>
+        <figure className="device" id="screen">
+          <button className="screen" aria-label={t.zoom + ' · ' + current.alt}
+            onClick={() => show({ name: screens[step], alt: current.alt })}>
+            {screens.map((name, index) => <img src={screenshot(name)} key={name} alt={t.steps[index].alt}
+              loading="lazy" width="720" height="1480" aria-hidden={step !== index} />)}
+            <span className="zoom"><ZoomIn size={19} /></span>
+          </button>
+          <figcaption>{t.capture}</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+}
+
+// 体育馆照片保留原始比例，滚动时仅移动相框和文字，不裁掉建筑。
+function Campus({ t, reduced, show }: { t: Copy; reduced: boolean; show: ShowPreview }) {
+  const section = useRef<HTMLElement>(null)
+  const { scrollYProgress } = useScroll({ target: section, offset: ['start end', 'end start'] })
+  const y = useTransform(scrollYProgress, [0, 1], ['7svh', '-7svh'])
+  const scale = useTransform(scrollYProgress, [0, 0.5, 1], [0.92, 1, 0.97])
+  const textY = useTransform(scrollYProgress, [0, 1], ['-3svh', '3svh'])
+  const c = t.campus
+  return <section className="campus" id="features" ref={section}>
+    <div className="shell campus-grid">
+      <motion.figure style={reduced ? undefined : { y, scale }}>
+        <img src={base + 'gym.webp'} loading="lazy" width="1146" height="735" alt={c.alt} />
+        <figcaption><MapPin size={15} />{c.location}</figcaption>
+      </motion.figure>
+      <motion.div style={reduced ? undefined : { y: textY }}>
+        <h2>{c.title[0]}<br />{c.title[1]}</h2>
+        <p>{c.text}</p>
+        <button className="text-link" onClick={() => show({ name: 'records', alt: c.records })}>
+          {c.button}<ZoomIn size={18} />
+        </button>
+      </motion.div>
+    </div>
+  </section>
+}
+
+function Privacy({ t, show }: { t: Copy; show: ShowPreview }) {
+  const s = t.safety
+  return <section id="privacy" className="content privacy">
+    <div>
+      <h2>{s.title[0]}<br />{s.title[1]}</h2>
+      <p>{s.local}</p>
+      <a className="text-link" href={readme + '#数据与隐私'} target="_blank" rel="noreferrer">
+        {s.more}<ArrowUpRight size={17} />
+      </a>
+    </div>
+    <div>
+      {s.topics.map(({ title, text }, index) => <details key={index}>
+        <summary>{title}<Plus size={22} aria-hidden="true" /></summary>
+        <p>{text}</p>
+        {index === 1 && <button className="text-link" onClick={() => show({ name: 'backup', alt: s.backup })}>
+          {s.button}<ZoomIn size={17} />
+        </button>}
+      </details>)}
+    </div>
+  </section>
+}
+
+function DownloadSection({ t, ios, version }: { t: Copy; ios: IOSRelease; version: string }) {
+  return <section className="download" id="download">
+    <div className="content">
+      <h2>{t.install}</h2>
+      <div className="platforms">
+        <article>
+          <h3>Android {version && <span>v{version}</span>}</h3>
+          <small>{t.androidNote}</small>
+          <p>{t.androidText}</p>
+          <AndroidLink t={t} />
+        </article>
+        <article id="ios-download">
+          <h3>iPhone {ios.version && <span>v{ios.version} ({ios.build})</span>}</h3>
+          <small>iOS {ios.minimumIOS}+ · {t.ios.status[ios.state]}</small>
+          <p>{t.ios.description[ios.state]}</p>
+          {ios.url && <Invitation t={t} url={ios.url} />}
+          <a className="text-link" href={base + 'ios-privacy.html'} target="_blank" rel="noreferrer">
+            {t.ios.privacy}<ArrowUpRight size={16} />
+          </a>
+        </article>
+      </div>
+    </div>
+  </section>
+}
+
+function Lightbox({ t, preview, close }: { t: Copy; preview: Preview; close: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    dialog.current?.showModal()
+  }, [])
+  return <dialog ref={dialog} aria-label={preview.alt} onClose={close}
+    onClick={event => { if (event.target === event.currentTarget) dialog.current?.close() }}>
+    <button aria-label={t.close} onClick={() => dialog.current?.close()}><X /></button>
+    <img src={screenshot(preview.name)} width="720" height="1480" alt={preview.alt} />
+  </dialog>
+}
+
+export default function App() {
+  const [lang, setLang] = useState<Lang>(initialLang)
+  const [preview, setPreview] = useState<Preview | null>(null)
+  const { ios, version } = useReleases()
+  const reduced = !!useReducedMotion()
+  const t = dict[lang]
+
   useEffect(() => {
     document.documentElement.lang = t.meta.htmlLang
     document.title = t.meta.title
-    window.localStorage.setItem(LANG_KEY, lang)
+    document.querySelector('meta[name="description"]')?.setAttribute('content', t.intro)
+    try { localStorage.setItem(languageKey, lang) } catch { /* 存储受限时仍可切换语言。 */ }
   }, [lang, t])
 
-  const switchLang = (next: Lang) => {
-    setLang(next)
-    setMenuOpen(false)
+  // 直接打开锚点链接时，等 React 挂载完对应段落再定位。
+  useEffect(() => {
+    if (location.hash && window.scrollY === 0) {
+      document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'instant' })
+    }
+  }, [])
+
+  function changeLang(value: Lang) {
+    const url = new URL(location.href)
+    url.searchParams.set('lang', value)
+    history.replaceState(history.state, '', url)
+    setLang(value)
   }
 
-  // 各区块的滚动进度，驱动不同速度的视差层。
-  const heroRef = useRef<HTMLElement | null>(null)
-  const screensRef = useRef<HTMLElement | null>(null)
-  const featuresRef = useRef<HTMLElement | null>(null)
-  const downloadRef = useRef<HTMLElement | null>(null)
-
-  const { scrollYProgress: pageProgress } = useScroll()
-  const railProgress = useSpring(pageProgress, { stiffness: 120, damping: 26 })
-
-  // Hero：光斑最慢、手机中速、悬浮图标最快，背景字横向漂移，形成前后层次。
-  const { scrollYProgress: heroP } = useScroll({ target: heroRef, offset: ['start start', 'end start'] })
-  const orbY = useSpring(useTransform(heroP, [0, 1], [0, 150]), SPRING)
-  const labelY = useSpring(useTransform(heroP, [0, 1], [0, -90]), SPRING)
-  const glowY = useSpring(useTransform(heroP, [0, 1], [0, 210]), SPRING)
-  const heroPhoneY = useSpring(useTransform(heroP, [0, 1], [0, 70]), SPRING)
-  const ghostX = useSpring(useTransform(heroP, [0, 1], [0, -180]), SPRING)
-
-  // 界面区：三台手机速度各异，背景色块反向慢移。
-  const { scrollYProgress: screensP } = useScroll({ target: screensRef, offset: ['start end', 'end start'] })
-  const phoneY1 = useSpring(useTransform(screensP, [0, 1], [-36, 36]), SPRING)
-  const phoneY2 = useSpring(useTransform(screensP, [0, 1], [-64, 64]), SPRING)
-  const phoneY3 = useSpring(useTransform(screensP, [0, 1], [-50, 50]), SPRING)
-  const blobY1 = useSpring(useTransform(screensP, [0, 1], [-110, 110]), SPRING)
-  const blobY2 = useSpring(useTransform(screensP, [0, 1], [90, -90]), SPRING)
-
-  // 功能区：背景大号序号随滚动浮动。
-  const { scrollYProgress: featuresP } = useScroll({ target: featuresRef, offset: ['start end', 'end start'] })
-  const ghostNumY = useSpring(useTransform(featuresP, [0, 1], [-90, 90]), SPRING)
-
-  // 下载区：双圆环反向缩放，营造纵深。
-  const { scrollYProgress: downloadP } = useScroll({ target: downloadRef, offset: ['start end', 'end start'] })
-  const ringScaleOuter = useSpring(useTransform(downloadP, [0, 1], [0.92, 1.06]), SPRING)
-  const ringScaleInner = useSpring(useTransform(downloadP, [0, 1], [1.05, 0.95]), SPRING)
-
-  // 用户开启「减弱动态效果」时关闭视差，保留静态排版。
-  const pv = (value: MotionValue<number>) => (reduceMotion ? undefined : value)
-
-  return <main>
-    <a className="skip-link" href="#main">{t.a11y.skip}</a>
-
-    {/* 宽屏两侧的装饰轨：左侧品牌竖排文字 + 阅读进度，右侧章节锚点。 */}
-    <div className="side-rail side-rail-left" aria-hidden="true">
-      <span className="rail-text">{t.rail}</span>
-      <span className="rail-progress"><motion.span style={{ scaleY: railProgress }} /></span>
-    </div>
-    <nav className="side-rail side-rail-right" aria-label={lang === 'zh' ? '页面章节导航' : 'Section navigation'}>
-      <a href="#top" aria-label={t.a11y.railTop} />
-      <a href="#screenshots" aria-label={t.a11y.railScreens} />
-      <a href="#features" aria-label={t.a11y.railFeatures} />
-      <a href="#privacy" aria-label={t.a11y.railPrivacy} />
-      <a href="#download" aria-label={t.a11y.railDownload} />
-    </nav>
-
-    <header className="site-header shell">
-      <Brand compact />
-      <nav className={menuOpen ? 'is-open' : ''}>
-        <a href="#screenshots" onClick={() => setMenuOpen(false)}>{t.nav.screens}</a>
-        <a href="#features" onClick={() => setMenuOpen(false)}>{t.nav.features}</a>
-        <a href="#privacy" onClick={() => setMenuOpen(false)}>{t.nav.privacy}</a>
-        <a href="#download" onClick={() => setMenuOpen(false)}>{t.nav.download}</a>
-      </nav>
-      <div className="header-actions">
-        <LangToggle lang={lang} onChange={switchLang} label={t.a11y.langToggle} />
-        <a className="header-download" href="#download"><Download size={15} /> {t.headerCta}</a>
-      </div>
-      <button className="menu-toggle" onClick={() => setMenuOpen(!menuOpen)} aria-label={menuOpen ? t.a11y.menuClose : t.a11y.menuOpen}>{menuOpen ? <X size={20} /> : <Menu size={20} />}</button>
-    </header>
-
-    <div id="main">
-      <section className="hero shell" id="top" ref={heroRef}>
-        <div className="hero-ghost-layer" aria-hidden="true">
-          <motion.div className="hero-ghost" style={{ x: pv(ghostX), rotate: 90 }}>JICUN</motion.div>
+  return <>
+    <a href="#main" className="skip">{t.skip}</a>
+    <Header t={t} lang={lang} onLang={changeLang} />
+    <main id="main">
+      <LazyMotion features={domMin} strict>
+        <Hero t={t} ios={ios} reduced={reduced} />
+        <Walkthrough t={t} show={setPreview} />
+        <Campus t={t} reduced={reduced} show={setPreview} />
+      </LazyMotion>
+      <Privacy t={t} show={setPreview} />
+      <DownloadSection t={t} ios={ios} version={version} />
+    </main>
+    <footer>
+      <div className="content">
+        <a href="#top" className="brand" aria-label={t.home}>暨存 <ArrowUp size={19} /></a>
+        <div className="footer-links">
+          <a href={repo} target="_blank" rel="noreferrer">GitHub</a>
+          <a href={readme} target="_blank" rel="noreferrer">README</a>
+          <a href={repo + '/blob/main/LICENSE'} target="_blank" rel="noreferrer">{t.license}</a>
+          <a href="#privacy">{t.privacy}</a>
         </div>
-        <motion.div className="hero-copy" initial={{ opacity: 0, x: -28 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.8, ease: EASE }}>
-          <h1>{t.hero.h1a}<br /><span>{t.hero.h1b}</span></h1>
-          <p>{t.hero.p1}<br />{t.hero.p2}</p>
-          <div className="hero-actions">
-            <a className="button button-primary" href={DOWNLOAD_URL} download="jicun.apk" target="_blank" rel="noreferrer"><Download size={16} /> {t.hero.cta}</a>
-            <IOSAction release={iosRelease} copy={t.ios} className="button button-secondary" />
-            <a className="text-link" href="#features">{t.hero.more} <ArrowRight size={15} /></a>
-          </div>
-          <small className="platform-note">{t.hero.note}</small>
-        </motion.div>
-        <motion.div className="hero-visual" initial={{ opacity: 0, y: 32 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.16, duration: 1, ease: EASE }}>
-          <motion.div className="hero-orb" style={{ y: pv(orbY) }} />
-          <motion.div className="hero-label" style={{ y: pv(labelY), rotate: -90 }}>{t.hero.labelTop}<br /><span>{t.hero.labelSub}</span></motion.div>
-          <motion.div className="hero-logo-glow" style={{ y: pv(glowY), rotate: 9 }}><img src={LOGO_URL} alt="" /></motion.div>
-          <PhoneMockup variant="home" parallaxY={pv(heroPhoneY)} rotate={4} t={t.phone} />
-        </motion.div>
-      </section>
-
-      <section className="section screenshots" id="screenshots" ref={screensRef}>
-        <motion.div className="screenshots-blob blob-left" style={{ y: pv(blobY1) }} aria-hidden="true" />
-        <motion.div className="screenshots-blob blob-right" style={{ y: pv(blobY2) }} aria-hidden="true" />
-        <div className="shell">
-          <motion.div className="section-intro" {...reveal()}>
-            <div><h2>{t.screens.h2a}<br /><em>{t.screens.h2b}</em></h2></div>
-            <p>{t.screens.p1}<br />{t.screens.p2}</p>
-          </motion.div>
-          <div className="screen-grid">
-            <motion.article className="screen-card screen-card-main" initial={{ opacity: 0, y: 38 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.12 }} transition={{ duration: 0.8, ease: [0.2, 0.75, 0.25, 1], delay: 0.2 }} whileHover={{ y: -10 }}>
-              <PhoneMockup variant="home" parallaxY={pv(phoneY1)} t={t.phone} />
-              <div><span>{t.screens.homeTag}</span><h3>{t.screens.homeTitle}</h3><p>{t.screens.homeDesc}</p></div>
-            </motion.article>
-            <motion.article className="screen-card" initial={{ opacity: 0, y: 38 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.12 }} transition={{ duration: 0.8, ease: [0.2, 0.75, 0.25, 1], delay: 0.1 }} whileHover={{ y: -10 }}>
-              <PhoneMockup variant="entry" parallaxY={pv(phoneY2)} t={t.phone} />
-              <div><span>{t.screens.entryTag}</span><h3>{t.screens.entryTitle}</h3><p>{t.screens.entryDesc}</p></div>
-            </motion.article>
-            <motion.article className="screen-card" initial={{ opacity: 0, y: 38 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.12 }} transition={{ duration: 0.8, ease: [0.2, 0.75, 0.25, 1], delay: 0.2 }} whileHover={{ y: -10 }}>
-              <PhoneMockup variant="export" parallaxY={pv(phoneY3)} t={t.phone} />
-              <div><span>{t.screens.exportTag}</span><h3>{t.screens.exportTitle}</h3><p>{t.screens.exportDesc}</p></div>
-            </motion.article>
-          </div>
-        </div>
-      </section>
-
-      <section className="section features" id="features" ref={featuresRef}>
-        <motion.div className="features-ghost" style={{ y: pv(ghostNumY) }} aria-hidden="true">02</motion.div>
-        <div className="shell">
-          <motion.div className="section-intro compact-intro" {...reveal()}>
-            <div><h2>{t.features.h2a}<br /><em>{t.features.h2b}</em></h2></div>
-            <p>{t.features.p1}<br />{t.features.p2}</p>
-          </motion.div>
-          <div className="feature-grid">
-            <motion.article initial={{ opacity: 0, y: 30 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.2 }} transition={{ duration: 0.7, ease: EASE }} whileHover={{ y: -8 }}><span className="feature-icon"><Image size={20} /></span><b>{t.features.photoTitle}</b><p>{t.features.photoDesc}</p></motion.article>
-            <motion.article initial={{ opacity: 0, y: 30 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.2 }} transition={{ duration: 0.7, ease: EASE, delay: 0.08 }} whileHover={{ y: -8 }}><span className="feature-icon"><Archive size={20} /></span><b>{t.features.yearTitle}</b><p>{t.features.yearDesc}</p></motion.article>
-            <motion.article initial={{ opacity: 0, y: 30 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.2 }} transition={{ duration: 0.7, ease: EASE, delay: 0.16 }} whileHover={{ y: -8 }}><span className="feature-icon"><Check size={20} /></span><b>{t.features.checkTitle}</b><p>{t.features.checkDesc}</p></motion.article>
-            <motion.article initial={{ opacity: 0, y: 30 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.2 }} transition={{ duration: 0.7, ease: EASE, delay: 0.24 }} whileHover={{ y: -8 }}><span className="feature-icon"><ArrowRight size={20} /></span><b>{t.features.packTitle}</b><p>{t.features.packDesc}</p></motion.article>
-          </div>
-        </div>
-      </section>
-
-      <section className="section trust" id="privacy">
-        <motion.div className="shell trust-grid" {...reveal()}>
-          <div><h2>{t.privacy.h2a}<br /><em>{t.privacy.h2b}</em></h2></div>
-          <div className="trust-copy">
-            <ShieldCheck size={28} />
-            <p>{t.privacy.body}</p>
-            <a className="text-link" href="#download">{t.privacy.link} <ArrowRight size={15} /></a>
-            <div className="trust-points"><span><LockKeyhole size={15} /> {t.privacy.point1}</span><span><Check size={15} /> {t.privacy.point2}</span></div>
-          </div>
-        </motion.div>
-      </section>
-
-      <section className="download-section section" id="download" ref={downloadRef}>
-        <motion.div className="download-ring ring-outer" style={{ scale: pv(ringScaleOuter) }} aria-hidden="true" />
-        <motion.div className="download-ring ring-inner" style={{ scale: pv(ringScaleInner) }} aria-hidden="true" />
-        <motion.div className="shell download-inner" {...reveal()}>
-          <h2>{t.download.h2a}<br /><em>{t.download.h2b}</em></h2>
-          <p>{t.download.p}</p>
-          <div className="platform-downloads">
-            <article className="platform-card">
-              <Download size={26} aria-hidden="true" />
-              <h3>Android</h3>
-              <p>{t.download.androidDescription}</p>
-              <a className="button button-dark" href={DOWNLOAD_URL} download="jicun.apk" target="_blank" rel="noreferrer"><Download size={16} /> {t.download.cta}</a>
-              <small>{t.download.note}</small>
-              <a className="platform-privacy" href="#privacy">{t.footer.privacy}</a>
-            </article>
-            <article className="platform-card" id="ios-download">
-              <Smartphone size={26} aria-hidden="true" />
-              <h3>iPhone</h3>
-              <span className="platform-status">{t.ios.status[iosRelease.state]}</span>
-              <p>{t.ios.description[iosRelease.state]}</p>
-              <IOSAction release={iosRelease} copy={t.ios} className="button button-dark" detail />
-              <small>iOS {iosRelease.minimumIOS}+ · {t.ios.testFlightNote}</small>
-              <a className="platform-privacy" href={IOS_PRIVACY_URL} target="_blank" rel="noopener noreferrer">{t.ios.privacy}</a>
-            </article>
-          </div>
-        </motion.div>
-      </section>
-    </div>
-
-    <footer className="site-footer">
-      <div className="shell footer-inner">
-        <div className="footer-top">
-          <a className="footer-brand" href="#top" aria-label={t.a11y.railTop}>
-            <img src={LOGO_URL} alt="" />
-            <span>暨存 JICUN</span>
-          </a>
-          <nav className="footer-links" aria-label="Links">
-            <a href={REPO_URL} target="_blank" rel="noreferrer">{t.footer.repo}</a>
-            <a href={README_URL} target="_blank" rel="noreferrer">{t.footer.readme}</a>
-            <a href="#privacy">{t.footer.privacy}</a>
-            <a href={LICENSE_URL} target="_blank" rel="noreferrer">{t.footer.license}</a>
-            <a href="#download">{t.footer.download}</a>
-          </nav>
-        </div>
-        <p className="footer-note">{t.footer.note}</p>
+        <small>{t.independent}</small>
       </div>
     </footer>
-  </main>
+    {preview && <Lightbox t={t} preview={preview} close={() => setPreview(null)} />}
+  </>
 }
-
-export default App

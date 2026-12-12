@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- 图标随 Vite 基路径生成，支持 GitHub Pages 的仓库子目录。 -->
+<!-- 预加载适合当前屏幕的校门实拍，图标和资源均支持 Pages 子目录。 -->
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
@@ -8,8 +8,9 @@
     <link rel="icon" type="image/png" sizes="32x32" href="%BASE_URL%favicon-32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="%BASE_URL%favicon-16.png" />
     <link rel="apple-touch-icon" href="%BASE_URL%apple-touch-icon.png" />
-    <meta name="theme-color" content="#151515" />
-    <meta name="description" content="暨存，把每一份努力存下来。记录、整理和导出你的大学成果档案。" />
+    <link rel="preload" as="image" imagesrcset="%BASE_URL%gate-small.webp 1550w, %BASE_URL%gate.webp 2800w" imagesizes="(max-width: 740px) 122svh, max(100vw, 139svh)" />
+    <meta name="theme-color" content="#193458" />
+    <meta name="description" content="暨存，把每一份努力存下来。拍下证书，自动识别，按学年整理综测材料。" />
     <title>暨存｜把每一份努力存下来</title>
   </head>
   <body>
