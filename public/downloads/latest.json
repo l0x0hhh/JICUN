@@ -1,8 +1,6 @@
 {
-  "version": "1.5.7",
-  "title": "暨存 v1.5.7",
-  "notes": "- 快速录入 PNG 预览移除旧版标题和应用图标，按现有组件还原拍照、相册按钮的尺寸与布局。\n- 我的成果补齐 PNG 预览与 `previewImage` 配置，兼容不渲染 `previewLayout` 的「原子组件」选择器；展示学年、示例成果与底部统计入口。\n- 新增 `tools/gen_widget_previews.py`，从组件色板读取颜色并生成两张预览；使用固定示例内容，不访问用户数据。\n- 只更新选择器预览，桌面组件的点击、学年切换与数据刷新逻辑保持原有行为。\n- 验证状态：`:app:assembleDebug --no-daemon --offline` 通过；两张 PNG 的尺寸、透明圆角和资源引用检查通过，APK 内图片像素与源文件一致，编译后的成果配置同时包含 `previewImage` 和 `previewLayout`。\n- 发布前将默认版本改为 `1.5.7`，重新构建并运行 `:app:testDebugUnitTest`，现有 102 项单元测试全部通过。\n- 目标手机选择器的显示效果仍需用正式签名的新包覆盖安装后人工验收。\n\n完整变更记录：https://github.com/l0x0hhh/zongce/blob/main/VERSION_HISTORY.md\n",
-  "apkUrl": "https://jicun.netlify.app/downloads/jicun.apk",
-  "sha256": "cbf5ed3316bb126b0ea509857e7eb3c7544262276abdf9cdf19d44062a2a108d",
-  "size": 13832996
+  "version": "1.6.0",
+  "title": "暨存 1.6.0",
+  "notes": "- 拍照或从相册选图后，暨存会在手机上识别证书，尝试填入获奖名称、日期、五育分类等信息。保存前请核对证书原文。\n- 识别时可以继续填写。点缩略图可换一页识别，点「撤销」可清除建议，手动修改的内容会保留。\n- 在「导出 → 备份与恢复」保存所有学年的记录、原图和备注。恢复前可预览新增数量，重复记录会跳过。备份文件未加密，请妥善保管。\n- 优化记录搜索、照片导入、学年筛选和导出检查，调整录入页、大字体显示和桌面组件刷新。\n- 中文模型随安装包提供，首次使用也支持离线识别。升级请直接覆盖安装，保留手机上的已有材料。\n\n完整变更记录：https://github.com/l0x0hhh/zongce/blob/main/VERSION_HISTORY.md\n",
+  "apkUrl": "https://l0x0hhh.github.io/JICUN/downloads/jicun.apk"
 }
