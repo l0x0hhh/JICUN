@@ -1,6 +1,8 @@
 {
   "version": "1.6.0",
-  "title": "暨存 1.6.0",
+  "title": "暨存 v1.6.0",
   "notes": "- 拍照或从相册选图后，暨存会在手机上识别证书，尝试填入获奖名称、日期、五育分类等信息。保存前请核对证书原文。\n- 识别时可以继续填写。点缩略图可换一页识别，点「撤销」可清除建议，手动修改的内容会保留。\n- 在「导出 → 备份与恢复」保存所有学年的记录、原图和备注。恢复前可预览新增数量，重复记录会跳过。备份文件未加密，请妥善保管。\n- 优化记录搜索、照片导入、学年筛选和导出检查，调整录入页、大字体显示和桌面组件刷新。\n- 中文模型随安装包提供，首次使用也支持离线识别。升级请直接覆盖安装，保留手机上的已有材料。\n\n完整变更记录：https://github.com/l0x0hhh/zongce/blob/main/VERSION_HISTORY.md\n",
-  "apkUrl": "https://l0x0hhh.github.io/JICUN/downloads/jicun.apk"
+  "apkUrl": "https://jicun.netlify.app/downloads/jicun.apk",
+  "sha256": "4ca7e8e4920d189cc4c6db4c870c82cac57b12afa8ea20cf854a8c1757288388",
+  "size": 47223296
 }
